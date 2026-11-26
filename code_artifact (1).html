@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CineRunner: 시네마 런 & 퀴즈</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Gmarket Sans / Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+            background: linear-gradient(to bottom, #1e1b4b, #312e81, #4338ca);
+        }
+        .custom-glass {
+            background: rgba(30, 27, 75, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .btn-bounce:active {
+            transform: scale(0.95);
+        }
+        /* Custom Scrollbar for Leaderboard */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #6366f1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-center items-center overflow-hidden p-2 sm:p-4">
+
+    <!-- GAME CONTAINER -->
+    <div id="game-app" class="relative w-full max-w-4xl h-full max-h-[700px] flex flex-col justify-center items-center rounded-2xl overflow-hidden shadow-2xl border border-indigo-900/50 bg-slate-950">
+
+        <!-- 1. START SCREEN -->
+        <div id="screen-start" class="absolute inset-0 z-20 flex flex-col justify-between p-6 sm:p-8 bg-gradient-to-b from-slate-950 via-indigo-950 to-slate-900 overflow-y-auto">
+            <!-- Header -->
+            <div class="text-center mt-2">
+                <div class="inline-flex items-center gap-2 bg-indigo-900/60 border border-indigo-500/30 px-3 py-1 rounded-full text-indigo-300 text-xs sm:text-sm mb-2">
+                    <i class="fa-solid fa-clapperboard text-amber-400"></i> 특성화고 영상과 맞춤형 수업 게임
+                </div>
+                <h1 class="text-3xl sm:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-pink-400 to-indigo-400 tracking-tight">
+                    CINE RUNNER
+                </h1>
+                <p class="text-slate-400 text-xs sm:text-sm mt-1">카메라 앵글 & 무빙 영화 이론 서바이벌 퀴즈 런</p>
+            </div>
+
+            <!-- Main Input Form & Character Picker -->
+            <div class="w-full max-w-lg mx-auto my-4 space-y-4">
+                <!-- Name Input -->
+                <div>
+                    <label class="block text-xs font-semibold text-indigo-300 mb-1 ml-1">학생 이름 / 학번</label>
+                    <input type="text" id="player-name-input" placeholder="예: 2학년 3반 홍길동" maxlength="12"
+                        class="w-full px-4 py-3 bg-slate-900/90 border-2 border-indigo-500/50 rounded-xl focus:outline-none focus:border-amber-400 text-amber-200 text-center text-lg font-bold placeholder-slate-600 transition">
+                </div>
+
+                <!-- Character Selection -->
+                <div>
+                    <label class="block text-xs font-semibold text-indigo-300 mb-2 ml-1 text-center">캐릭터 선택</label>
+                    <div class="grid grid-cols-4 gap-2 sm:gap-3" id="character-selector">
+                        <!-- Characters rendered by JS -->
+                    </div>
+                </div>
+
+                <!-- Google Sheets Connection Status -->
+                <div class="flex items-center justify-center gap-2 text-xs text-indigo-300/90 bg-slate-900/60 border border-indigo-800/40 rounded-xl py-2 px-3">
+                    <span id="sheets-status-dot" class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                    <span id="sheets-status-text">구글 시트 랭킹 서버 연결 확인 중...</span>
+                </div>
+            </div>
+
+            <!-- Start & Leaderboard Actions -->
+            <div class="w-full max-w-lg mx-auto flex flex-col sm:flex-row gap-3 mb-2">
+                <button id="btn-start-game" class="flex-1 py-3.5 bg-gradient-to-r from-amber-500 to-pink-500 hover:from-amber-400 hover:to-pink-400 text-slate-950 font-black text-lg rounded-xl shadow-lg shadow-amber-500/20 btn-bounce flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-play"></i> 촬영 시작 (게임 시작)
+                </button>
+                <button id="btn-show-rank" class="py-3.5 px-5 bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 rounded-xl font-bold btn-bounce flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-trophy text-amber-400"></i> 순위표
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. CANVAS GAME VIEW -->
+        <canvas id="gameCanvas" class="w-full h-full rounded-2xl"></canvas>
+
+        <!-- 3. IN-GAME HUD UI (OVERLAY) -->
+        <div id="hud-overlay" class="hidden absolute top-0 left-0 right-0 p-4 pointer-events-none flex justify-between items-start z-10">
+            <!-- Left Stats -->
+            <div class="flex flex-col gap-2">
+                <div class="custom-glass px-3 py-1.5 rounded-xl flex items-center gap-3 text-sm">
+                    <div id="hud-char-icon" class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-lg">🎥</div>
+                    <div>
+                        <div id="hud-player-name" class="font-bold text-xs text-indigo-200">학생</div>
+                        <div class="text-amber-400 font-extrabold text-base" id="hud-score">0 m</div>
+                    </div>
+                </div>
+                <!-- Progress Indicator -->
+                <div class="custom-glass px-3 py-1.5 rounded-xl text-xs flex items-center gap-2 text-indigo-200">
+                    <i class="fa-solid fa-film text-pink-400"></i>
+                    <span>퀴즈 달성: <strong id="hud-quiz-count" class="text-pink-400 text-sm">0</strong> / 10</span>
+                </div>
+            </div>
+
+            <!-- Right Active Items HUD (Interactive pointer-events-auto) -->
+            <div class="pointer-events-auto flex gap-2">
+                <button id="use-item-1" class="item-btn custom-glass w-12 h-14 rounded-xl flex flex-col items-center justify-center border border-slate-700 opacity-50 transition relative overflow-hidden" disabled>
+                    <span class="text-xs font-bold text-indigo-300 absolute top-1 left-1">1</span>
+                    <span class="text-xl">🚀</span>
+                    <span class="text-[10px] text-amber-300 font-bold">부스터</span>
+                </button>
+                <button id="use-item-2" class="item-btn custom-glass w-12 h-14 rounded-xl flex flex-col items-center justify-center border border-slate-700 opacity-50 transition relative overflow-hidden" disabled>
+                    <span class="text-xs font-bold text-indigo-300 absolute top-1 left-1">2</span>
+                    <span class="text-xl">🛡️</span>
+                    <span class="text-[10px] text-indigo-300 font-bold">실드</span>
+                </button>
+                <button id="use-item-3" class="item-btn custom-glass w-12 h-14 rounded-xl flex flex-col items-center justify-center border border-slate-700 opacity-50 transition relative overflow-hidden" disabled>
+                    <span class="text-xs font-bold text-indigo-300 absolute top-1 left-1">3</span>
+                    <span class="text-xl">⭐</span>
+                    <span class="text-[10px] text-pink-300 font-bold">2배 점수</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Touch Jump Mobile Control -->
+        <div id="touch-jump-area" class="hidden absolute bottom-4 right-4 z-10 pointer-events-auto">
+            <button id="btn-touch-jump" class="w-16 h-16 rounded-full bg-amber-500/80 active:bg-amber-400 text-slate-950 text-2xl font-black flex items-center justify-center shadow-lg border-2 border-amber-300">
+                <i class="fa-solid fa-arrow-up"></i>
+            </button>
+        </div>
+
+        <!-- 4. QUIZ MODAL OVERLAY -->
+        <div id="quiz-modal" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+            <div class="w-full max-w-lg custom-glass border-2 border-indigo-500/50 rounded-2xl p-6 shadow-2xl animate-fade-in flex flex-col gap-4">
+                <div class="flex justify-between items-center border-b border-indigo-800/60 pb-3">
+                    <span class="bg-gradient-to-r from-indigo-500 to-pink-500 text-white text-xs font-extrabold px-3 py-1 rounded-full flex items-center gap-1">
+                        <i class="fa-solid fa-circle-question"></i> 미션 퀴즈 <span id="quiz-num">1</span>/10
+                    </span>
+                    <span class="text-xs text-indigo-300"><i class="fa-solid fa-bolt text-amber-400"></i> 정답 시 보너스 아이템 획득!</span>
+                </div>
+
+                <!-- Quiz Question Text -->
+                <div class="py-2">
+                    <h3 id="quiz-question" class="text-lg sm:text-xl font-bold text-amber-200 leading-snug">
+                        질문 텍스트가 여기에 나옵니다.
+                    </h3>
+                </div>
+
+                <!-- Multiple Choice Options -->
+                <div id="quiz-options" class="grid grid-cols-1 gap-2.5">
+                    <!-- Dynamic Options Buttons -->
+                </div>
+
+                <!-- Quiz Feedback Msg -->
+                <div id="quiz-feedback" class="hidden p-3 rounded-xl text-center font-bold text-sm"></div>
+            </div>
+        </div>
+
+        <!-- 5. END SCREEN (RESULT & LEADERBOARD) -->
+        <div id="screen-end" class="hidden absolute inset-0 z-40 flex flex-col justify-between p-6 sm:p-8 bg-slate-950/95 backdrop-blur-xl overflow-y-auto">
+            <div class="text-center mt-2">
+                <h2 class="text-2xl sm:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-pink-500">
+                    🎬 촬영 완료! (수업 종료)
+                </h2>
+                <p class="text-slate-400 text-xs sm:text-sm mt-1">오늘의 영화 이론 촬영 러닝 결과 리포트</p>
+            </div>
+
+            <!-- Result Cards -->
+            <div class="grid grid-cols-3 gap-3 w-full max-w-lg mx-auto my-3">
+                <div class="bg-indigo-950/60 border border-indigo-800/50 p-3 rounded-xl text-center">
+                    <div class="text-xs text-indigo-300">최종 거리</div>
+                    <div id="res-score" class="text-lg sm:text-2xl font-black text-amber-400 mt-1">0 m</div>
+                </div>
+                <div class="bg-indigo-950/60 border border-indigo-800/50 p-3 rounded-xl text-center">
+                    <div class="text-xs text-indigo-300">퀴즈 정답률</div>
+                    <div id="res-accuracy" class="text-lg sm:text-2xl font-black text-pink-400 mt-1">0%</div>
+                </div>
+                <div class="bg-indigo-950/60 border border-indigo-800/50 p-3 rounded-xl text-center">
+                    <div class="text-xs text-indigo-300">획득 칭호</div>
+                    <div id="res-rank-title" class="text-xs sm:text-sm font-bold text-indigo-200 mt-2 truncate">거장 감독</div>
+                </div>
+            </div>
+
+            <!-- Leaderboard Table Container -->
+            <div class="w-full max-w-lg mx-auto flex-1 bg-slate-900/80 border border-indigo-900 rounded-xl p-3 flex flex-col min-h-[160px] max-h-[220px]">
+                <div class="flex justify-between items-center mb-2 px-1">
+                    <span class="text-xs font-bold text-amber-400 flex items-center gap-1">
+                        <i class="fa-solid fa-ranking-star"></i> 학급 전원 랭킹 순위
+                    </span>
+                    <span class="text-[10px] text-slate-500">* 자동 저장됨</span>
+                </div>
+                <div class="overflow-y-auto flex-1 pr-1">
+                    <table class="w-full text-left text-xs text-slate-300">
+                        <thead class="text-[11px] text-indigo-400 border-b border-indigo-900/80 uppercase">
+                            <tr>
+                                <th class="pb-1">순위</th>
+                                <th class="pb-1">이름</th>
+                                <th class="pb-1">캐릭터</th>
+                                <th class="pb-1 text-right">점수(m)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-body" class="divide-y divide-slate-800/60">
+                            <!-- Leaderboard entries -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="w-full max-w-lg mx-auto flex gap-3 mt-4">
+                <button id="btn-restart" class="flex-1 py-3 bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold rounded-xl shadow-lg btn-bounce flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rotate-right"></i> 다시 도전하기
+                </button>
+            </div>
+        </div>
+
+        <!-- 6. LEADERBOARD MODAL (FOR START SCREEN VIEW) -->
+        <div id="leaderboard-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+            <div class="w-full max-w-md bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 shadow-2xl flex flex-col gap-4 max-h-[85%]">
+                <div class="flex justify-between items-center border-b border-indigo-900 pb-3">
+                    <h3 class="text-lg font-bold text-amber-400 flex items-center gap-2">
+                        <i class="fa-solid fa-trophy"></i> 전원 명예의 전당 (순위표)
+                    </h3>
+                    <button id="btn-close-rank" class="text-slate-400 hover:text-white p-1">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+                <div class="overflow-y-auto flex-1 max-h-[300px]">
+                    <table class="w-full text-left text-xs text-slate-300">
+                        <thead class="text-[11px] text-indigo-400 border-b border-indigo-900 uppercase sticky top-0 bg-slate-900">
+                            <tr>
+                                <th class="py-2">순위</th>
+                                <th class="py-2">이름</th>
+                                <th class="py-2">캐릭터</th>
+                                <th class="py-2 text-right">점수(m)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modal-leaderboard-body" class="divide-y divide-slate-800">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex justify-between items-center pt-1">
+                    <button id="btn-refresh-leaderboard" class="text-xs text-indigo-300 hover:text-amber-300 flex items-center gap-1 py-1 px-2 rounded-lg bg-slate-800/80 border border-indigo-700/40 transition">
+                        <i class="fa-solid fa-rotate"></i> 시트 새로고침
+                    </button>
+                    <button id="btn-reset-leaderboard" class="text-[11px] text-rose-400 hover:underline text-center">
+                        로컬 캐시 초기화
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 7. CUSTOM TOAST / MESSAGE MODAL (NO browser alert/confirm) -->
+        <div id="custom-toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl bg-slate-900/95 border border-amber-400/70 text-amber-200 font-bold text-sm shadow-2xl transition-opacity duration-200">
+            <span id="custom-toast-text">알림 메시지</span>
+        </div>
+
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- 0. GOOGLE APPS SCRIPT WEB APP CONFIGURATION ---
+        const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzfO17XTpwzalnIyALnG9FUTzXY370WoBtreymWvGW_9K-woGJqQRo-x0FRGH-Or54/exec";
+        const LOCAL_STORAGE_KEY = "cinerunner_leaderboard_v2";
+
+        // --- 1. QUIZ DATA (10 Curriculum Questions in Korean) ---
+        const QUIZ_BANK = [
+            {
+                q: "인물의 눈높이와 같은 위치에서 촬영하여 안정감과 객관성을 주는 기본 앵글은?",
+                options: ["아이 레벨 (Eye-Level)", "로우 앵글 (Low Angle)", "하이 앵글 (High Angle)", "버드 아이 뷰 (Bird's Eye View)"],
+                ans: 0
+            },
+            {
+                q: "피사체를 아래에서 위로 올려다보며 촬영하여 대상의 권위, 웅장함, 위압감을 강조하는 앵글은?",
+                options: ["하이 앵글 (High Angle)", "로우 앵글 (Low Angle)", "더치 앵글 (Dutch Angle)", "아이 레벨 (Eye-Level)"],
+                ans: 1
+            },
+            {
+                q: "피사체를 위에서 아래로 내려다보며 촬영하여 피사체의 무력함, 고립감, 초라함을 표현하는 앵글은?",
+                options: ["로우 앵글 (Low Angle)", "익스트림 클로즈업", "하이 앵글 (High Angle)", "아이 레벨 (Eye-Level)"],
+                ans: 2
+            },
+            {
+                q: "카메라 레일이나 차를 타고 피사체를 수평 이동하면서 계속 따라가며 촬영하는 기법은?",
+                options: ["팬 (Pan)", "틸트 (Tilt)", "트래킹 (Tracking) / 칠트", "패닝 (Panning)"],
+                ans: 2
+            },
+            {
+                q: "카메라를 실은 수레(Dolly)를 이용해 피사체에 가깝게 이동하거나 멀어지게 촬영하는 무빙 기법은?",
+                options: ["달리 샷 (Dolly Shot)", "줌 샷 (Zoom Shot)", "틸트 샷 (Tilt Shot)", "크레인 샷 (Crane Shot)"],
+                ans: 0
+            },
+            {
+                q: "카메라는 고정한 상태에서 렌즈의 초점거리를 조절하여 피사체를 확대하거나 축소하는 기법은?",
+                options: ["달리 인/아웃", "줌 인/아웃 (Zoom In/Out)", "팬 레프트/라이트", "페이드 인/아웃"],
+                ans: 1
+            },
+            {
+                q: "피사체의 뒤쪽에서 빛을 비추어 피사체의 윤곽선(실루엣)을 강조하고 입체감을 주는 조명 기법은?",
+                options: ["주광 (Key Light)", "보조광 (Fill Light)", "역광 (Backlight)", "하드 라이트 (Hard Light)"],
+                ans: 2
+            },
+            {
+                q: "극 중 등장인물의 시선 위치에서 찍어, 마치 관객이 인물의 눈으로 직접 보는 듯한 느낌을 주는 샷은?",
+                options: ["객관적 샷 (Objective Shot)", "주관적 샷 (Subjective / POV Shot)", "버드 아이 샷", "오버 더 숄더 샷"],
+                ans: 1
+            },
+            {
+                q: "피사체의 얼굴이나 특정 부위를 화면 가득 채워 세밀한 감정선이나 표정을 극적으로 전달하는 샷은?",
+                options: ["익스트림 롱샷 (ELS)", "풀샷 (Full Shot)", "클로즈업 (Close-Up)", "미디엄 샷 (Medium Shot)"],
+                ans: 2
+            },
+            {
+                q: "장소 전체와 배경의 분위기, 인물의 위치 관계(Establishing)를 보여주는 가장 넓은 범위의 샷은?",
+                options: ["익스트림 롱샷 (Extreme Long Shot)", "바스트 샷 (Bust Shot)", "클로즈업 (Close-Up)", "니샷 (Knee Shot)"],
+                ans: 0
+            }
+        ];
+
+        // --- 2. CHARACTERS DEFINITION ---
+        const CHARACTERS = [
+            { id: 'dolly', name: '롤리 (Dolly)', color: '#ec4899', accent: '#fbcfe8', icon: '🎬', desc: '이동 촬영의 달인' },
+            { id: 'zoom', name: '줌이 (Zoom)', color: '#3b82f6', accent: '#bfdbfe', icon: '🔍', desc: '초점거리 컨트롤러' },
+            { id: 'focus', name: '포커스 (Focus)', color: '#10b981', accent: '#a7f3d0', icon: '📸', desc: '선명한 감정 전달' },
+            { id: 'angle', name: '앵글이 (Angle)', color: '#f59e0b', accent: '#fde68a', icon: '🎥', desc: '황금 비율의 연출가' }
+        ];
+
+        // --- 3. GAME STATE & VARIABLES ---
+        let selectedChar = CHARACTERS[0];
+        let playerName = "";
+        let isPlaying = false;
+        let isPausedForQuiz = false;
+        
+        let canvas, ctx;
+        let animationFrameId = null;
+        let lastTime = 0;
+
+        // Runner Engine Variables
+        let distance = 0;
+        let gameSpeed = 4;
+        let gravity = 0.65;
+        
+        // Character Runner Object
+        let player = {
+            x: 80,
+            y: 0,
+            width: 44,
+            height: 52,
+            vy: 0,
+            groundY: 0,
+            isJumping: false,
+            frame: 0,
+            animTimer: 0
+        };
+
+        // Active Buffs
+        let activeBuffs = {
+            booster: 0,   // speed boost time remaining (frames)
+            shield: false,  // invincibility shield
+            doubleScore: 0 // double score time remaining
+        };
+
+        // Inventory Items count
+        let inventory = {
+            booster: 0,
+            shield: 0,
+            doubleScore: 0
+        };
+
+        // Quiz Progression
+        let quizIndex = 0;
+        let correctCount = 0;
+        let quizCheckpoints = [100, 250, 400, 600, 800, 1000, 1250, 1500, 1800, 2100]; // Distance triggers
+
+        // Obstacles & Background Elements
+        let obstacles = [];
+        let itemPickups = [];
+        let bgStars = [];
+        let filmStripOffset = 0;
+
+        // --- 4. DOM ELEMENTS ---
+        const screenStart = document.getElementById('screen-start');
+        const screenEnd = document.getElementById('screen-end');
+        const hudOverlay = document.getElementById('hud-overlay');
+        const touchJumpArea = document.getElementById('touch-jump-area');
+        const quizModal = document.getElementById('quiz-modal');
+        const leaderboardModal = document.getElementById('leaderboard-modal');
+        
+        const nameInput = document.getElementById('player-name-input');
+        const charSelectorEl = document.getElementById('character-selector');
+        
+        const hudScore = document.getElementById('hud-score');
+        const hudQuizCount = document.getElementById('hud-quiz-count');
+        const hudPlayerName = document.getElementById('hud-player-name');
+        const hudCharIcon = document.getElementById('hud-char-icon');
+        const sheetsStatusDot = document.getElementById('sheets-status-dot');
+        const sheetsStatusText = document.getElementById('sheets-status-text');
+        const customToast = document.getElementById('custom-toast');
+        const customToastText = document.getElementById('custom-toast-text');
+
+        const itemBtn1 = document.getElementById('use-item-1');
+        const itemBtn2 = document.getElementById('use-item-2');
+        const itemBtn3 = document.getElementById('use-item-3');
+
+        let toastTimer = null;
+        let remoteLeaderboardCache = [];
+
+        function showToast(message, isError = false) {
+            customToastText.innerText = message;
+            customToast.className = `fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl font-bold text-sm shadow-2xl transition-all duration-200 ${
+                isError
+                    ? 'bg-rose-950/95 border border-rose-500 text-rose-200'
+                    : 'bg-slate-900/95 border border-amber-400/70 text-amber-200'
+            }`;
+            customToast.classList.remove('hidden');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                customToast.classList.add('hidden');
+            }, 2600);
+        }
+
+        function setSheetsStatus(state, text) {
+            sheetsStatusText.innerText = text;
+            if (state === 'connected') {
+                sheetsStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-emerald-400';
+            } else if (state === 'error') {
+                sheetsStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-rose-400';
+            } else {
+                sheetsStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+            }
+        }
+
+        // --- 5. INITIALIZATION ---
+        window.addEventListener('load', () => {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            initCharacterSelector();
+            setupEventListeners();
+            generateBackgroundStars();
+            fetchLeaderboardFromSheets(true);
+        });
+
+        function resizeCanvas() {
+            const container = document.getElementById('game-app');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            player.groundY = canvas.height - 90;
+            if (!isPlaying) {
+                player.y = player.groundY;
+            }
+        }
+
+        function initCharacterSelector() {
+            charSelectorEl.innerHTML = '';
+            CHARACTERS.forEach((char, index) => {
+                const card = document.createElement('div');
+                card.className = `cursor-pointer rounded-xl p-2.5 sm:p-3 text-center border-2 transition ${
+                    index === 0 ? 'border-amber-400 bg-amber-500/10' : 'border-indigo-900 bg-slate-900/60 hover:border-indigo-600'
+                }`;
+                card.onclick = () => selectCharacter(index);
+                card.id = `char-card-${index}`;
+
+                // Expressive mini SVG avatar for each character
+                const svgAvatar = `
+                    <svg viewBox="0 0 64 64" class="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-1 drop-shadow">
+                        <rect x="10" y="16" width="44" height="34" rx="10" fill="${char.color}" stroke="${char.accent}" stroke-width="2.5"/>
+                        <rect x="20" y="9" width="12" height="7" rx="2" fill="#f59e0b"/>
+                        <circle cx="36" cy="33" r="10" fill="#ffffff"/>
+                        <circle cx="37" cy="33" r="5.5" fill="#0f172a"/>
+                        <circle cx="39" cy="31" r="2.2" fill="#38bdf8"/>
+                        <circle cx="20" cy="38" r="3" fill="rgba(255,255,255,0.45)"/>
+                    </svg>
+                `;
+
+                card.innerHTML = `
+                    ${svgAvatar}
+                    <div class="text-xs font-bold text-slate-200 truncate">${char.name}</div>
+                    <div class="text-[10px] text-slate-400 truncate mt-0.5">${char.desc}</div>
+                `;
+                charSelectorEl.appendChild(card);
+            });
+        }
+
+        function selectCharacter(index) {
+            CHARACTERS.forEach((_, i) => {
+                const el = document.getElementById(`char-card-${i}`);
+                if (i === index) {
+                    el.className = 'cursor-pointer rounded-xl p-2.5 sm:p-3 text-center border-2 border-amber-400 bg-amber-500/10 transition';
+                } else {
+                    el.className = 'cursor-pointer rounded-xl p-2.5 sm:p-3 text-center border-2 border-indigo-900 bg-slate-900/60 hover:border-indigo-600 transition';
+                }
+            });
+            selectedChar = CHARACTERS[index];
+        }
+
+        // --- 6. EVENT LISTENERS ---
+        function setupEventListeners() {
+            document.getElementById('btn-start-game').addEventListener('click', startGame);
+            document.getElementById('btn-show-rank').addEventListener('click', () => showLeaderboardModal(true));
+            document.getElementById('btn-close-rank').addEventListener('click', () => showLeaderboardModal(false));
+            document.getElementById('btn-refresh-leaderboard').addEventListener('click', () => fetchLeaderboardFromSheets(false));
+            document.getElementById('btn-restart').addEventListener('click', restartGame);
+            document.getElementById('btn-reset-leaderboard').addEventListener('click', clearLeaderboard);
+
+            // Controls: Jump
+            window.addEventListener('keydown', (e) => {
+                if (!isPlaying || isPausedForQuiz) return;
+                if (e.code === 'Space' || e.code === 'ArrowUp') {
+                    e.preventDefault();
+                    jumpPlayer();
+                } else if (e.key === '1') useItem('booster');
+                else if (e.key === '2') useItem('shield');
+                else if (e.key === '3') useItem('doubleScore');
+            });
+
+            canvas.addEventListener('touchstart', (e) => {
+                if (!isPlaying || isPausedForQuiz) return;
+                jumpPlayer();
+            });
+
+            document.getElementById('btn-touch-jump').addEventListener('click', () => {
+                if (isPlaying && !isPausedForQuiz) jumpPlayer();
+            });
+
+            // Item Buttons
+            itemBtn1.addEventListener('click', () => useItem('booster'));
+            itemBtn2.addEventListener('click', () => useItem('shield'));
+            itemBtn3.addEventListener('click', () => useItem('doubleScore'));
+        }
+
+        function jumpPlayer() {
+            if (!player.isJumping) {
+                player.vy = -13;
+                player.isJumping = true;
+            }
+        }
+
+        // --- 7. GAME LOOP & ENGINE ---
+        function startGame() {
+            const inputVal = nameInput.value.trim();
+            if (!inputVal) {
+                showToast("학생 이름 또는 학번을 입력해 주세요!", true);
+                nameInput.focus();
+                return;
+            }
+            playerName = inputVal;
+
+            // Reset Game States
+            distance = 0;
+            quizIndex = 0;
+            correctCount = 0;
+            gameSpeed = 5;
+            obstacles = [];
+            itemPickups = [];
+            inventory = { booster: 0, shield: 0, doubleScore: 0 };
+            activeBuffs = { booster: 0, shield: false, doubleScore: 0 };
+
+            player.y = player.groundY;
+            player.vy = 0;
+            player.isJumping = false;
+
+            // UI Adjustments
+            screenStart.classList.add('hidden');
+            screenEnd.classList.add('hidden');
+            hudOverlay.classList.remove('hidden');
+            touchJumpArea.classList.remove('hidden');
+            
+            hudPlayerName.innerText = playerName;
+            hudCharIcon.innerText = selectedChar.icon;
+            updateInventoryUI();
+
+            isPlaying = true;
+            isPausedForQuiz = false;
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function restartGame() {
+            screenEnd.classList.add('hidden');
+            screenStart.classList.remove('hidden');
+        }
+
+        function gameLoop(timestamp) {
+            if (!isPlaying) return;
+
+            const dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            if (!isPausedForQuiz) {
+                update(dt);
+            }
+            render();
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function update(dt) {
+            // Apply Buff Calculations
+            let currentSpeed = gameSpeed;
+            if (activeBuffs.booster > 0) {
+                currentSpeed *= 1.6;
+                activeBuffs.booster--;
+            }
+            if (activeBuffs.doubleScore > 0) {
+                activeBuffs.doubleScore--;
+            }
+
+            // Distance Progression
+            let scoreIncrement = (currentSpeed * 0.15);
+            if (activeBuffs.doubleScore > 0) scoreIncrement *= 2;
+            distance += scoreIncrement;
+            hudScore.innerText = `${Math.floor(distance)} m`;
+            hudQuizCount.innerText = `${quizIndex}`;
+
+            // Check Quiz Checkpoint Triggers
+            if (quizIndex < quizCheckpoints.length && distance >= quizCheckpoints[quizIndex]) {
+                triggerQuizModal();
+                return;
+            }
+
+            // Player Physics
+            player.vy += gravity;
+            player.y += player.vy;
+
+            if (player.y >= player.groundY) {
+                player.y = player.groundY;
+                player.vy = 0;
+                player.isJumping = false;
+            }
+
+            // Player Animation Timer
+            player.animTimer++;
+            if (player.animTimer % 6 === 0) {
+                player.frame = (player.frame + 1) % 4;
+            }
+
+            // Filmstrip background movement
+            filmStripOffset = (filmStripOffset + currentSpeed) % 40;
+
+            // Spawn Obstacles (Tripods, Clapperboards)
+            if (Math.random() < 0.015 && obstacles.length < 3) {
+                const lastObstacle = obstacles[obstacles.length - 1];
+                if (!lastObstacle || (canvas.width - lastObstacle.x > 250)) {
+                    const types = ['tripod', 'clapper', 'camera_box'];
+                    obstacles.push({
+                        x: canvas.width + 50,
+                        y: player.groundY + 10,
+                        width: 36,
+                        height: 42,
+                        type: types[Math.floor(Math.random() * types.length)]
+                    });
+                }
+            }
+
+            // Update Obstacles & Collision Check
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                obs.x -= currentSpeed;
+
+                // Collision detection
+                if (checkCollision(player, obs)) {
+                    if (activeBuffs.shield) {
+                        // Shield consumes obstacle harmlessly
+                        obstacles.splice(i, 1);
+                        activeBuffs.shield = false;
+                        updateInventoryUI();
+                    } else if (activeBuffs.booster > 0) {
+                        // Booster destroys obstacles
+                        obstacles.splice(i, 1);
+                    } else {
+                        // Slow down penalty on stumble
+                        obstacles.splice(i, 1);
+                        distance = Math.max(0, distance - 30);
+                    }
+                    continue;
+                }
+
+                if (obs.x + obs.width < -50) {
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            // Gradually increase baseline game speed
+            gameSpeed = 5 + Math.floor(distance / 400) * 0.5;
+        }
+
+        function checkCollision(p, o) {
+            return (
+                p.x < o.x + o.width - 8 &&
+                p.x + p.width > o.x + 8 &&
+                p.y < o.y + o.height &&
+                p.y + p.height > o.y
+            );
+        }
+
+        // --- 8. RENDERING (CANVAS ART & GRAPHICS) ---
+        function generateBackgroundStars() {
+            bgStars = [];
+            for (let i = 0; i < 40; i++) {
+                bgStars.push({
+                    x: Math.random() * 1000,
+                    y: Math.random() * 300,
+                    size: Math.random() * 2 + 1,
+                    alpha: Math.random()
+                });
+            }
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Sky / Film Studio Sunset Gradient
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            skyGrad.addColorStop(0, '#090d16');
+            skyGrad.addColorStop(0.5, '#1e1b4b');
+            skyGrad.addColorStop(1, '#312e81');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Stars / Studio Lights in Sky
+            ctx.fillStyle = '#ffffff';
+            bgStars.forEach(star => {
+                ctx.globalAlpha = star.alpha;
+                ctx.fillRect((star.x - distance * 0.2) % canvas.width, star.y, star.size, star.size);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Background Parallax Mountains / Film Reels
+            drawBackgroundReels();
+
+            // Ground Track (Filmstrip Aesthetic)
+            drawFilmstripTrack();
+
+            // Render Obstacles
+            obstacles.forEach(drawObstacle);
+
+            // Render Cute Player Character
+            drawCutePlayer();
+
+            // Render Active Buff Effects (Shield / Booster glow)
+            if (activeBuffs.shield) {
+                ctx.beginPath();
+                ctx.arc(player.x + player.width/2, player.y + player.height/2, 34, 0, Math.PI * 2);
+                ctx.strokeStyle = '#60a5fa';
+                ctx.lineWidth = 3;
+                ctx.fillStyle = 'rgba(96, 165, 250, 0.2)';
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            if (activeBuffs.booster > 0) {
+                ctx.fillStyle = '#f59e0b';
+                ctx.font = '16px sans-serif';
+                ctx.fillText('🔥 BOOST!', player.x - 10, player.y - 15);
+            }
+        }
+
+        function drawBackgroundReels() {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+            const reelSpacing = 200;
+            const offset = (distance * 0.5) % reelSpacing;
+            for (let x = -offset; x < canvas.width + reelSpacing; x += reelSpacing) {
+                ctx.beginPath();
+                ctx.arc(x, canvas.height - 180, 45, 0, Math.PI * 2);
+                ctx.fill();
+                // Spokes
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.4)';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(x - 40, canvas.height - 180);
+                ctx.lineTo(x + 40, canvas.height - 180);
+                ctx.moveTo(x, canvas.height - 220);
+                ctx.lineTo(x, canvas.height - 140);
+                ctx.stroke();
+            }
+        }
+
+        function drawFilmstripTrack() {
+            const trackY = player.groundY + player.height;
+            const trackHeight = canvas.height - trackY;
+
+            // Dark Asphalt / Film Base
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, trackY, canvas.width, trackHeight);
+
+            // Yellow/Gold Top Edge
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(0, trackY, canvas.width, 6);
+
+            // Film Perforations (Sprocket Holes)
+            ctx.fillStyle = '#ffffff';
+            const holeWidth = 14;
+            const holeHeight = 10;
+            const spacing = 40;
+
+            for (let x = -filmStripOffset; x < canvas.width; x += spacing) {
+                // Top Holes
+                ctx.fillRect(x, trackY + 14, holeWidth, holeHeight);
+                // Bottom Holes
+                ctx.fillRect(x, trackY + 45, holeWidth, holeHeight);
+            }
+        }
+
+        function drawObstacle(obs) {
+            ctx.save();
+            if (obs.type === 'tripod') {
+                // Camera Tripod
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 3;
+                // Legs
+                ctx.beginPath();
+                ctx.moveTo(obs.x + obs.width/2, obs.y + 10);
+                ctx.lineTo(obs.x + 4, obs.y + obs.height);
+                ctx.moveTo(obs.x + obs.width/2, obs.y + 10);
+                ctx.lineTo(obs.x + obs.width - 4, obs.y + obs.height);
+                ctx.stroke();
+                // Camera Top
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(obs.x + 6, obs.y, 24, 14);
+                // Lens
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(obs.x - 2, obs.y + 3, 8, 8);
+            } else if (obs.type === 'clapper') {
+                // Film Clapperboard
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(obs.x, obs.y + 12, obs.width, obs.height - 12);
+                // Top Sticks
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(obs.x, obs.y, obs.width, 10);
+                // Stripes
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.moveTo(obs.x + 8, obs.y);
+                ctx.lineTo(obs.x + 14, obs.y);
+                ctx.lineTo(obs.x + 6, obs.y + 10);
+                ctx.lineTo(obs.x, obs.y + 10);
+                ctx.fill();
+            } else {
+                // Film Box / Case
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(obs.x, obs.y + 10, obs.width, obs.height - 10);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(obs.x + 3, obs.y + 14, obs.width - 6, 6);
+            }
+            ctx.restore();
+        }
+
+        function drawCutePlayer() {
+            ctx.save();
+            ctx.translate(player.x, player.y);
+
+            // Cute Retro Chibi Camera Mascot
+            const mainColor = selectedChar.color;
+
+            // Bobbing animation when running
+            const bounce = player.isJumping ? 0 : Math.sin(player.frame * Math.PI / 2) * 3;
+
+            // Character Body (Rounded Retro Box Body)
+            ctx.fillStyle = mainColor;
+            ctx.beginPath();
+            ctx.roundRect(0, 8 + bounce, player.width, player.height - 16, 12);
+            ctx.fill();
+
+            // Big Eye / Camera Lens
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(player.width / 2 + 4, 22 + bounce, 13, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Pupil / Shutter Reflection
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(player.width / 2 + 6, 22 + bounce, 7, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#38bdf8'; // Sparkle
+            ctx.beginPath();
+            ctx.arc(player.width / 2 + 8, 20 + bounce, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cute Cheeks
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.4)';
+            ctx.beginPath();
+            ctx.arc(player.width / 2 - 8, 28 + bounce, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Top Flash Button or Film Roll Handle
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(10, 2 + bounce, 8, 6);
+            ctx.beginPath();
+            ctx.arc(28, 4 + bounce, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Running Feet Animation
+            ctx.fillStyle = '#0f172a';
+            if (player.isJumping) {
+                ctx.fillRect(8, player.height - 8, 8, 8);
+                ctx.fillRect(player.width - 16, player.height - 8, 8, 8);
+            } else {
+                const legOffset = Math.sin(player.frame * Math.PI) * 8;
+                ctx.fillRect(8 + legOffset, player.height - 10 + bounce, 8, 10);
+                ctx.fillRect(player.width - 16 - legOffset, player.height - 10 + bounce, 8, 10);
+            }
+
+            ctx.restore();
+        }
+
+        // --- 9. ITEM SYSTEM ---
+        function giveRandomItem() {
+            const types = ['booster', 'shield', 'doubleScore'];
+            const chosen = types[Math.floor(Math.random() * types.length)];
+            inventory[chosen]++;
+            updateInventoryUI();
+        }
+
+        function updateInventoryUI() {
+            updateSingleItemBtn(itemBtn1, inventory.booster);
+            updateSingleItemBtn(itemBtn2, inventory.shield);
+            updateSingleItemBtn(itemBtn3, inventory.doubleScore);
+        }
+
+        function updateSingleItemBtn(btn, count) {
+            if (count > 0) {
+                btn.classList.remove('opacity-50');
+                btn.classList.add('border-amber-400', 'shadow-md', 'scale-105');
+                btn.disabled = false;
+            } else {
+                btn.classList.add('opacity-50');
+                btn.classList.remove('border-amber-400', 'shadow-md', 'scale-105');
+                btn.disabled = true;
+            }
+        }
+
+        function useItem(type) {
+            if (inventory[type] <= 0 || !isPlaying || isPausedForQuiz) return;
+            
+            inventory[type]--;
+            if (type === 'booster') {
+                activeBuffs.booster = 300; // ~5 sec boost
+            } else if (type === 'shield') {
+                activeBuffs.shield = true;
+            } else if (type === 'doubleScore') {
+                activeBuffs.doubleScore = 450; // ~7.5 sec
+            }
+            updateInventoryUI();
+        }
+
+        // --- 10. QUIZ LOGIC & MODAL ---
+        function triggerQuizModal() {
+            isPausedForQuiz = true;
+            const quizData = QUIZ_BANK[quizIndex];
+            
+            document.getElementById('quiz-num').innerText = quizIndex + 1;
+            document.getElementById('quiz-question').innerText = quizData.q;
+            
+            const optionsContainer = document.getElementById('quiz-options');
+            optionsContainer.innerHTML = '';
+
+            const feedbackEl = document.getElementById('quiz-feedback');
+            feedbackEl.classList.add('hidden');
+
+            quizData.options.forEach((optText, i) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full py-3 px-4 bg-indigo-950/80 hover:bg-indigo-800/90 border border-indigo-700/60 rounded-xl text-left font-bold text-sm text-slate-200 transition flex justify-between items-center";
+                btn.innerHTML = `
+                    <span>${i + 1}. ${optText}</span>
+                    <i class="fa-solid fa-chevron-right text-xs opacity-50"></i>
+                `;
+                btn.onclick = () => handleAnswer(i, quizData.ans);
+                optionsContainer.appendChild(btn);
+            });
+
+            quizModal.classList.remove('hidden');
+        }
+
+        function handleAnswer(selectedIndex, correctIndex) {
+            const feedbackEl = document.getElementById('quiz-feedback');
+            feedbackEl.classList.remove('hidden');
+            
+            const optionBtns = document.getElementById('quiz-options').children;
+
+            // Disable buttons after answer
+            for (let b of optionBtns) b.disabled = true;
+
+            if (selectedIndex === correctIndex) {
+                correctCount++;
+                giveRandomItem();
+                feedbackEl.className = "p-3 rounded-xl text-center font-bold text-sm bg-emerald-500/20 border border-emerald-500 text-emerald-300";
+                feedbackEl.innerHTML = "🎉 정답입니다! 보너스 아이템이 증정되었습니다!";
+            } else {
+                feedbackEl.className = "p-3 rounded-xl text-center font-bold text-sm bg-rose-500/20 border border-rose-500 text-rose-300";
+                feedbackEl.innerHTML = `❌ 아쉽네요! 정답: ${QUIZ_BANK[quizIndex].options[correctIndex]}`;
+            }
+
+            // Continue after short pause
+            setTimeout(() => {
+                quizModal.classList.add('hidden');
+                quizIndex++;
+                isPausedForQuiz = false;
+
+                // Check if Game Completed (10 Quizzes finished)
+                if (quizIndex >= QUIZ_BANK.length) {
+                    endGame();
+                }
+            }, 1400);
+        }
+
+        // --- 11. END GAME & LEADERBOARD SYSTEM ---
+        async function endGame() {
+            isPlaying = false;
+            hudOverlay.classList.add('hidden');
+            touchJumpArea.classList.add('hidden');
+
+            const finalDistance = Math.floor(distance);
+            const accuracy = Math.round((correctCount / QUIZ_BANK.length) * 100);
+
+            // Title Award based on accuracy
+            let rankTitle = "초보 슬레이트";
+            if (accuracy >= 90) rankTitle = "🏆 거장 감독";
+            else if (accuracy >= 70) rankTitle = "🎬 베테랑 촬영감독";
+            else if (accuracy >= 50) rankTitle = "📹 촬영 조감독";
+
+            document.getElementById('res-score').innerText = `${finalDistance} m`;
+            document.getElementById('res-accuracy').innerText = `${accuracy}% (${correctCount}/10)`;
+            document.getElementById('res-rank-title').innerText = rankTitle;
+
+            const record = {
+                name: playerName,
+                character: selectedChar.name,
+                icon: selectedChar.icon,
+                score: finalDistance,
+                accuracy: accuracy,
+                date: new Date().toLocaleString('ko-KR')
+            };
+
+            // Save locally first so no record is ever lost
+            saveToLocalLeaderboard(record);
+            renderLeaderboardTable('leaderboard-body');
+            screenEnd.classList.remove('hidden');
+
+            // Submit to Google Sheets and refresh overall class ranking
+            await submitScoreToSheets(record);
+            await fetchLeaderboardFromSheets(true);
+            renderLeaderboardTable('leaderboard-body');
+        }
+
+        async function submitScoreToSheets(record) {
+            try {
+                // Use text/plain or URL-encoded payload to avoid CORS preflight failures on Apps Script web apps
+                const payload = JSON.stringify({
+                    playerName: record.name,
+                    character: `${record.icon} ${record.character}`,
+                    score: record.score,
+                    accuracy: record.accuracy
+                });
+
+                await fetch(APPS_SCRIPT_URL, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: {
+                        "Content-Type": "text/plain;charset=utf-8"
+                    },
+                    body: payload
+                });
+
+                setSheetsStatus('connected', '구글 시트 연동 완료 (실시간 랭킹 반영)');
+                showToast("기록이 구글 시트에 전송되었습니다!");
+            } catch (err) {
+                console.error("Sheets POST error:", err);
+                setSheetsStatus('error', '시트 전송 지연 (로컬 기록 보관됨)');
+                showToast("네트워크 상태로 시트 전송이 지연되었습니다. 로컬 기록은 안전합니다.", true);
+            }
+        }
+
+        async function fetchLeaderboardFromSheets(silent = false) {
+            try {
+                if (!silent) {
+                    setSheetsStatus('loading', '구글 시트에서 전체 순위를 불러오는 중...');
+                }
+                const response = await fetch(`${APPS_SCRIPT_URL}?action=leaderboard&t=${Date.now()}`, {
+                    method: "GET"
+                });
+                const json = await response.json();
+
+                if (json && json.result === "success" && Array.isArray(json.leaderboard)) {
+                    remoteLeaderboardCache = json.leaderboard.map(item => ({
+                        name: String(item.name || "익명"),
+                        character: String(item.character || "🎬 롤리"),
+                        icon: extractEmojiIcon(String(item.character || "")),
+                        score: Number(item.score) || 0,
+                        accuracy: String(item.accuracy || "0%"),
+                        date: String(item.date || "")
+                    })).sort((a, b) => b.score - a.score);
+
+                    setSheetsStatus('connected', `구글 시트 연결됨 (${remoteLeaderboardCache.length}명 기록)`);
+                    renderLeaderboardTable('modal-leaderboard-body');
+                    renderLeaderboardTable('leaderboard-body');
+                    if (!silent) {
+                        showToast("전체 순위표를 최신 상태로 업데이트했습니다.");
+                    }
+                } else {
+                    setSheetsStatus('connected', '구글 시트 연결됨 (로컬 백업 병행)');
+                }
+            } catch (err) {
+                console.warn("Sheets GET fallback to local storage:", err);
+                setSheetsStatus('error', '시트 조회 제한 (로컬 순위 표시 중)');
+            }
+        }
+
+        function extractEmojiIcon(charText) {
+            const match = charText.match(/[\u{1F300}-\u{1FAFF}]/u);
+            return match ? match[0] : '🎬';
+        }
+
+        function getLocalLeaderboard() {
+            try {
+                const data = localStorage.getItem(LOCAL_STORAGE_KEY);
+                return data ? JSON.parse(data) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveToLocalLeaderboard(newRecord) {
+            try {
+                const list = getLocalLeaderboard();
+                list.push(newRecord);
+                list.sort((a, b) => b.score - a.score);
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list.slice(0, 100)));
+            } catch (e) {
+                console.error("LocalStorage save error:", e);
+            }
+        }
+
+        function getMergedLeaderboard() {
+            const localList = getLocalLeaderboard();
+            const combined = [...remoteLeaderboardCache, ...localList];
+            const seen = new Set();
+            const uniqueList = [];
+
+            for (const item of combined) {
+                const key = `${item.name}_${item.score}_${item.character}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    uniqueList.push(item);
+                }
+            }
+
+            uniqueList.sort((a, b) => b.score - a.score);
+            return uniqueList.slice(0, 100);
+        }
+
+        function renderLeaderboardTable(targetId) {
+            const list = getMergedLeaderboard();
+            const tbody = document.getElementById(targetId);
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-slate-500">아직 등록된 기록이 없습니다.</td></tr>`;
+                return;
+            }
+
+            list.forEach((item, index) => {
+                const tr = document.createElement('tr');
+                tr.className = index < 3 ? "font-bold text-amber-300" : "";
+                
+                let rankBadge = `${index + 1}위`;
+                if (index === 0) rankBadge = "🥇 1위";
+                else if (index === 1) rankBadge = "🥈 2위";
+                else if (index === 2) rankBadge = "🥉 3위";
+
+                const cleanCharName = String(item.character || "").replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim().split(' ')[0] || '캐릭터';
+                const badgeIcon = item.icon || '🎬';
+
+                tr.innerHTML = `
+                    <td class="py-1.5">${rankBadge}</td>
+                    <td class="py-1.5 text-slate-100">${escapeHtml(item.name)}</td>
+                    <td class="py-1.5 text-xs text-slate-400">${badgeIcon} ${escapeHtml(cleanCharName)}</td>
+                    <td class="py-1.5 text-right font-black text-amber-400">${Number(item.score || 0).toLocaleString()} m</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function showLeaderboardModal(show) {
+            if (show) {
+                renderLeaderboardTable('modal-leaderboard-body');
+                fetchLeaderboardFromSheets(true);
+                leaderboardModal.classList.remove('hidden');
+            } else {
+                leaderboardModal.classList.add('hidden');
+            }
+        }
+
+        function clearLeaderboard() {
+            localStorage.removeItem(LOCAL_STORAGE_KEY);
+            renderLeaderboardTable('modal-leaderboard-body');
+            renderLeaderboardTable('leaderboard-body');
+            showToast("브라우저 로컬 캐시 기록이 초기화되었습니다.");
+        }
+
+        function escapeHtml(text) {
+            return text.replace(/[&<"']/g, function(m) {
+                return { '&': '&amp;', '<': '&lt;', '"': '&quot;', "'": '&#039;' }[m];
+            });
+        }
+    </script>
+</body>
+</html>
